@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>IPL Friends Game</title>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js"></script>
+</head>
+
+<body style="text-align:center; font-family:sans-serif; background:black; color:white;">
+
+<h2>🏏 IPL Friends Betting Game</h2>
+
+<div id="login">
+  <input id="username" placeholder="Enter username">
+  <button onclick="login()">Login</button>
+</div>
+
+<div id="app" style="display:none;">
+  <h3>Welcome <span id="name"></span></h3>
+  <h3>Coins: <span id="coins"></span></h3>
+
+  <hr>
+
+  <h3>Place Bet</h3>
+
+  <select id="opponent"></select><br>
+
+  <select id="team">
+    <option>RCB</option>
+    <option>SRH</option>
+  </select><br>
+
+  <input id="amount" type="number" placeholder="30-80"><br>
+
+  <button onclick="placeBet()">Bet</button>
+
+  <p id="status"></p>
+
+  <hr>
+
+  <h3>Admin Panel</h3>
+  <button onclick="setWinner('RCB')">RCB Won</button>
+  <button onclick="setWinner('SRH')">SRH Won</button>
+
+</div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "YOUR_KEY",
+  authDomain: "YOUR_DOMAIN",
+  projectId: "YOUR_PROJECT_ID"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+let user = "";
+
+async function login() {
+  user = document.getElementById("username").value;
+
+  if (!user) return alert("Enter username");
+
+  let ref = db.collection("users").doc(user);
+  let doc = await ref.get();
+
+  if (!doc.exists) {
+    await ref.set({ coins: 150 });
+  }
+
+  document.getElementById("login").style.display = "none";
+  document.getElementById("app").style.display = "block";
+  document.getElementById("name").innerText = user;
+
+  loadUsers();
+  loadCoins();
+}
+
+async function loadUsers() {
+  let snap = await db.collection("users").get();
+  let select = document.getElementById("opponent");
+  select.innerHTML = "";
+
+  snap.forEach(doc => {
+    if (doc.id !== user) {
+      let option = document.createElement("option");
+      option.value = doc.id;
+      option.text = doc.id;
+      select.appendChild(option);
+    }
+  });
+}
+
+async function loadCoins() {
+  let doc = await db.collection("users").doc(user).get();
+  document.getElementById("coins").innerText = doc.data().coins;
+}
+
+async function placeBet() {
+  let opponent = document.getElementById("opponent").value;
+  let team = document.getElementById("team").value;
+  let amount = parseInt(document.getElementById("amount").value);
+
+  if (amount < 30 || amount > 80) {
+    return alert("Bet must be 30-80");
+  }
+
+  let userRef = db.collection("users").doc(user);
+  let oppRef = db.collection("users").doc(opponent);
+
+  let userData = (await userRef.get()).data();
+
+  if (userData.coins < amount) {
+    return alert("Not enough coins");
+  }
+
+  await db.collection("bets").add({
+    user1: user,
+    user2: opponent,
+    team1: team,
+    amount: amount,
+    status: "pending"
+  });
+
+  await userRef.update({
+    coins: userData.coins - amount
+  });
+
+  document.getElementById("status").innerText = "Bet placed!";
+  loadCoins();
+}
+
+async function setWinner(team) {
+  let snap = await db.collection("bets").where("status", "==", "pending").get();
+
+  snap.forEach(async doc => {
+    let bet = doc.data();
+
+    let winner = (bet.team1 === team) ? bet.user1 : bet.user2;
+
+    let winRef = db.collection("users").doc(winner);
+    let winData = (await winRef.get()).data();
+
+    await winRef.update({
+      coins: winData.coins + bet.amount * 2
+    });
+
+    await db.collection("bets").doc(doc.id).update({
+      status: "done"
+    });
+  });
+
+  alert("Result updated!");
+  loadCoins();
+}
+</script>
+
+</body>
+</html>
